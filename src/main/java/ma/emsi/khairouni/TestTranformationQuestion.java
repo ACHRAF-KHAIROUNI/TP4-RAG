@@ -15,8 +15,12 @@ import dev.langchain4j.model.embedding.EmbeddingModel;
 import dev.langchain4j.model.embedding.onnx.bgesmallenv15.BgeSmallEnV15EmbeddingModel;
 import dev.langchain4j.model.google.genai.GoogleGenAiChatModel;
 import dev.langchain4j.model.output.Response;
+import dev.langchain4j.rag.DefaultRetrievalAugmentor;
+import dev.langchain4j.rag.RetrievalAugmentor;
 import dev.langchain4j.rag.content.retriever.ContentRetriever;
 import dev.langchain4j.rag.content.retriever.EmbeddingStoreContentRetriever;
+import dev.langchain4j.rag.query.transformer.CompressingQueryTransformer;
+import dev.langchain4j.rag.query.transformer.QueryTransformer;
 import dev.langchain4j.service.AiServices;
 import dev.langchain4j.store.embedding.EmbeddingStore;
 import dev.langchain4j.store.embedding.inmemory.InMemoryEmbeddingStore;
@@ -28,7 +32,7 @@ import java.util.logging.ConsoleHandler;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
-public class RagNaif {
+public class TestTranformationQuestion {
 
     private static void configureLogger() {
         // Configure le logger sous-jacent (java.util.logging)
@@ -43,44 +47,31 @@ public class RagNaif {
     public static void main(String[] args) {
         configureLogger();
 
-        // Chargement de la clé API depuis .env
         Dotenv dotenv = Dotenv.load();
         String apiKey = dotenv.get("GEMINI_KEY");
-        String modellll = dotenv.get("MODELai");
+        String modelll = dotenv.get("MODELai");
 
-        // Création du ChatModel avec logging activé
         ChatModel model = GoogleGenAiChatModel.builder()
                 .apiKey(apiKey)
-                .modelName(modellll)
+                .modelName(modelll)
                 .logRequestsAndResponses(true)
                 .build();
 
-        // ===== Phase 1 du RAG : enregistrement des embeddings =====
-
-        // 1. Parseur de fichier PDF avec ApacheTikaDocumentParser
+        // Phase 1 du RAG : enregistrement des embeddings
         DocumentParser documentParser = new ApacheTikaDocumentParser();
-
-        // 2. Chargement du PDF depuis src/main/resources avec ClassPathDocumentLoader
         Document document = ClassPathDocumentLoader.loadDocument("rag.pdf", documentParser);
 
-        // 3. Découpage du document en morceaux (TextSegment)
         DocumentSplitter splitter = DocumentSplitters.recursive(300, 30);
         List<TextSegment> segments = splitter.split(document);
 
-        // 4. Création d'un modèle d'embedding
         EmbeddingModel embeddingModel = new BgeSmallEnV15EmbeddingModel();
-
-        // 5. Création des embeddings pour les segments
         Response<List<Embedding>> response = embeddingModel.embedAll(segments);
         List<Embedding> embeddings = response.content();
 
-        // 6. Ajout des embeddings et segments associés dans un magasin d'embeddings en mémoire
         EmbeddingStore<TextSegment> embeddingStore = new InMemoryEmbeddingStore<>();
         embeddingStore.addAll(embeddings, segments);
 
-        // ===== Phase 2 du RAG : utilisation des embeddings pour répondre aux questions =====
-
-        // 1. Création du ContentRetriever (2 résultats max, score >= 0.5)
+        // Phase 2 du RAG : avec transformation de la question
         ContentRetriever contentRetriever = EmbeddingStoreContentRetriever.builder()
                 .embeddingStore(embeddingStore)
                 .embeddingModel(embeddingModel)
@@ -88,17 +79,21 @@ public class RagNaif {
                 .minScore(0.5)
                 .build();
 
-        // 2. Création d'une mémoire pour 10 messages
-        ChatMemory chatMemory = MessageWindowChatMemory.withMaxMessages(10);
+        QueryTransformer queryTransformer = new CompressingQueryTransformer(model);
 
-        // 3. Création de l'assistant avec le pattern builder
-        Assistant assistant = AiServices.builder(Assistant.class)
-                .chatModel(model)
-                .chatMemory(chatMemory)
+        RetrievalAugmentor retrievalAugmentor = DefaultRetrievalAugmentor.builder()
+                .queryTransformer(queryTransformer)
                 .contentRetriever(contentRetriever)
                 .build();
 
-        // 4. Boucle pour poser plusieurs questions sans recompiler
+        ChatMemory chatMemory = MessageWindowChatMemory.withMaxMessages(10);
+
+        Assistant assistant = AiServices.builder(Assistant.class)
+                .chatModel(model)
+                .chatMemory(chatMemory)
+                .retrievalAugmentor(retrievalAugmentor)
+                .build();
+
         try (Scanner scanner = new Scanner(System.in)) {
             while (true) {
                 System.out.println("==================================================");
