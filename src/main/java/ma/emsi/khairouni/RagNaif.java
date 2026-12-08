@@ -24,19 +24,35 @@ import io.github.cdimascio.dotenv.Dotenv;
 
 import java.util.List;
 import java.util.Scanner;
+import java.util.logging.ConsoleHandler;
+import java.util.logging.Level;
+import java.util.logging.Logger;
 
 public class RagNaif {
 
+    private static void configureLogger() {
+        // Configure le logger sous-jacent (java.util.logging)
+        Logger packageLogger = Logger.getLogger("dev.langchain4j");
+        packageLogger.setLevel(Level.FINE); // Ajuster niveau
+        // Ajouter un handler pour la console pour faire afficher les logs
+        ConsoleHandler handler = new ConsoleHandler();
+        handler.setLevel(Level.FINE);
+        packageLogger.addHandler(handler);
+    }
+
     public static void main(String[] args) {
+        configureLogger();
+
         // Chargement de la clé API depuis .env
         Dotenv dotenv = Dotenv.load();
         String apiKey = dotenv.get("GEMINI_KEY");
         String modellll = dotenv.get("MODELai");
 
-        // Création du ChatModel
+        // Création du ChatModel avec logging activé
         ChatModel model = GoogleGenAiChatModel.builder()
                 .apiKey(apiKey)
                 .modelName(modellll)
+                .logRequestsAndResponses(true)
                 .build();
 
         // ===== Phase 1 du RAG : enregistrement des embeddings =====
