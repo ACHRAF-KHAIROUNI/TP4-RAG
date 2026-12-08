@@ -21,6 +21,7 @@ import dev.langchain4j.rag.content.retriever.ContentRetriever;
 import dev.langchain4j.rag.content.retriever.EmbeddingStoreContentRetriever;
 import dev.langchain4j.rag.content.retriever.WebSearchContentRetriever;
 import dev.langchain4j.rag.query.router.DefaultQueryRouter;
+import dev.langchain4j.rag.query.router.LanguageModelQueryRouter;
 import dev.langchain4j.rag.query.router.QueryRouter;
 import dev.langchain4j.service.AiServices;
 import dev.langchain4j.store.embedding.EmbeddingStore;
@@ -29,7 +30,9 @@ import dev.langchain4j.web.search.WebSearchEngine;
 import dev.langchain4j.web.search.tavily.TavilyWebSearchEngine;
 import io.github.cdimascio.dotenv.Dotenv;
 
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Scanner;
 import java.util.logging.ConsoleHandler;
 import java.util.logging.Level;
@@ -52,12 +55,12 @@ public class TestAvecWeb {
 
         Dotenv dotenv = Dotenv.load();
         String apiKey = dotenv.get("GEMINI_KEY");
-        String modelll = dotenv.get("MODELai");
+        String MODELai = dotenv.get("MODELai");
         String tavilyKey = dotenv.get("TAVILY_KEY");
 
         ChatModel model = GoogleGenAiChatModel.builder()
                 .apiKey(apiKey)
-                .modelName(modelll)
+                .modelName(MODELai)
                 .logRequestsAndResponses(true)
                 .build();
 
@@ -91,7 +94,15 @@ public class TestAvecWeb {
                 .webSearchEngine(webSearchEngine)
                 .build();
 
-        QueryRouter queryRouter = new DefaultQueryRouter(contentRetrieverPdf, contentRetrieverWeb);
+        // Code initial (commenté pour le correcteur) : interroge systématiquement les 2 retrievers
+        // QueryRouter queryRouter = new DefaultQueryRouter(contentRetrieverPdf, contentRetrieverWeb);
+
+        // Exercice bonus : routage intelligent entre le PDF et le Web
+        Map<ContentRetriever, String> descriptions = new HashMap<>();
+        descriptions.put(contentRetrieverPdf, "Support de cours sur l'intelligence artificielle, le Fine Tuning et le RAG avec LangChain4j");
+        descriptions.put(contentRetrieverWeb, "Moteur de recherche Web pour les événements récents, l'actualité ou toute information générale non liée au cours sur le RAG et l'IA");
+
+        QueryRouter queryRouter = new LanguageModelQueryRouter(model, descriptions);
 
         RetrievalAugmentor retrievalAugmentor = DefaultRetrievalAugmentor.builder()
                 .queryRouter(queryRouter)
